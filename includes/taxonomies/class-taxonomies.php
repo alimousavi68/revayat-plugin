@@ -43,6 +43,7 @@ if ( ! class_exists( 'Revayat_Companion_Taxonomies' ) ) {
 			$this->register_person_author();
 			$this->register_news_source();
 			$this->register_security_level();
+			$this->register_situation_category();
 			$this->register_dossier_topic();
 			$this->register_observatory_badge();
 			$this->register_analyst_field();
@@ -211,6 +212,47 @@ if ( ! class_exists( 'Revayat_Companion_Taxonomies' ) ) {
 			);
 
 			register_taxonomy( 'security_level', array( 'situation_room' ), $args );
+		}
+
+		/**
+		 * ثبت تاکسونومی دسته‌بندی بخش‌ها و موضوعات اتاق وضعیت
+		 *
+		 * @return void
+		 */
+		protected function register_situation_category() {
+			$labels = array(
+				'name'              => 'دسته‌بندی‌های اتاق وضعیت',
+				'singular_name'     => 'دسته‌بندی اتاق وضعیت',
+				'menu_name'         => 'دسته‌بندی‌ها',
+				'all_items'         => 'همه دسته‌بندی‌ها',
+				'parent_item'       => 'دسته مادر',
+				'parent_item_colon' => 'دسته مادر:',
+				'edit_item'         => 'ویرایش دسته‌بندی',
+				'update_item'       => 'به‌روزرسانی دسته‌بندی',
+				'add_new_item'      => 'افزودن دسته‌بندی جدید',
+				'new_item_name'     => 'نام دسته‌بندی جدید',
+				'search_items'      => 'جستجوی دسته‌بندی‌ها',
+				'not_found'         => 'دسته‌بندی یافت نشد.',
+			);
+
+			$args = array(
+				'labels'            => $labels,
+				'hierarchical'      => true,
+				'public'            => true,
+				'show_ui'           => true,
+				'show_admin_column' => true,
+				'show_in_nav_menus' => false,
+				'show_tagcloud'     => false,
+				'show_in_rest'      => true,
+				'query_var'         => true,
+				'rewrite'           => array(
+					'slug'         => 'situation-category',
+					'with_front'   => false,
+					'hierarchical' => true,
+				),
+			);
+
+			register_taxonomy( 'situation_category', array( 'situation_room' ), $args );
 		}
 
 		/**

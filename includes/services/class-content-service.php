@@ -192,7 +192,7 @@ if ( ! class_exists( 'Revayat_Companion_Content_Service' ) ) {
 
 		/** گیت مسیر پیش از انتخاب و رندر تمپلیت. */
 		public static function enforce_situation_room_route() {
-			$is_protected_route = is_post_type_archive( 'situation_room' ) || is_singular( 'situation_room' ) || is_tax( 'security_level' );
+			$is_protected_route = is_post_type_archive( 'situation_room' ) || is_singular( 'situation_room' ) || is_tax( array( 'security_level', 'situation_category' ) );
 			if ( ! $is_protected_route || self::can_access_situation_room() ) {
 				return;
 			}

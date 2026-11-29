@@ -140,14 +140,14 @@ class Revayat_Companion_Situation_Media {
 		$post = self::owner( $id ); if ( ! $post || ! self::allowed( $post ) ) { return ''; }
 		return wp_nonce_url( add_query_arg( array( 'action' => 'revayat_room_media', 'media_id' => $id, 'variant' => $variant ), admin_url( 'admin-post.php' ) ), 'rv_room_media_' . $id );
 	}
-	public static function attachment_url( $url, $id ) { if ( self::owner( $id ) ) { return self::url( $id ); } return 'situation_room' === get_post_type( wp_get_post_parent_id( $id ) ) ? '' : $url; }
+	public static function attachment_url( $url, $id ) { if ( self::owner( $id ) ) { return self::url( $id ); } if ( (int) get_theme_mod( 'custom_logo' ) === (int) $id ) { return $url; } return 'situation_room' === get_post_type( wp_get_post_parent_id( $id ) ) ? '' : $url; }
 	public static function original_url( $url, $id ) { return self::owner( $id ) ? self::url( $id, empty( wp_get_attachment_metadata( $id )['original_image'] ) ? 'full' : 'original' ) : self::attachment_url( $url, $id ); }
 	public static function reference_url( $id, $url, $variant = 'full' ) {
 		if ( ! $id ) { $args = array(); parse_str( (string) wp_parse_url( html_entity_decode( $url, ENT_QUOTES, 'UTF-8' ), PHP_URL_QUERY ), $args ); $id = absint( $args['media_id'] ?? 0 ) ?: attachment_url_to_postid( $url ); }
 		return self::owner( $id ) ? self::url( $id, $variant ) : '';
 	}
 	public static function image_size( $result, $id, $size ) {
-		if ( ! self::owner( $id ) ) { return 'situation_room' === get_post_type( wp_get_post_parent_id( $id ) ) ? array( '', 0, 0, false ) : $result; }
+		if ( ! self::owner( $id ) ) { if ( (int) get_theme_mod( 'custom_logo' ) === (int) $id ) { return $result; } return 'situation_room' === get_post_type( wp_get_post_parent_id( $id ) ) ? array( '', 0, 0, false ) : $result; }
 		$meta = wp_get_attachment_metadata( $id ); $variant = 'full'; $m = $meta;
 		if ( 'full' !== $size && isset( $meta['sizes']['revayat-web-full'] ) ) { $variant = 'revayat-web-full'; $m = $meta['sizes'][ $variant ]; }
 		if ( is_string( $size ) && isset( $meta['sizes'][ $size ] ) ) { $variant = $size; $m = $meta['sizes'][ $size ]; }
@@ -174,7 +174,7 @@ class Revayat_Companion_Situation_Media {
 		return $result;
 	}
 	public static function protect_attachment_page() {
-		if ( is_singular( 'situation_room' ) || is_post_type_archive( 'situation_room' ) ) { if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); } do_action( 'litespeed_control_set_nocache', 'Private situation room' ); nocache_headers(); header( 'X-Robots-Tag: noindex, nofollow, noarchive' ); }
+		if ( is_singular( 'situation_room' ) || is_post_type_archive( 'situation_room' ) || is_tax( array( 'security_level', 'situation_category' ) ) ) { if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); } do_action( 'litespeed_control_set_nocache', 'Private situation room' ); nocache_headers(); header( 'X-Robots-Tag: noindex, nofollow, noarchive' ); }
 		if ( is_attachment() && self::owner( get_queried_object_id() ) ) { nocache_headers(); header( 'X-Robots-Tag: noindex, nofollow, noarchive' ); if ( ! self::allowed( self::owner( get_queried_object_id() ) ) ) { wp_die( 'دسترسی مجاز نیست.', '', array( 'response' => 403 ) ); } wp_safe_redirect( get_permalink( self::owner( get_queried_object_id() ) ) ); exit; }
 	}
 	public static function path( $id, $variant ) {

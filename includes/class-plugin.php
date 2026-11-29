@@ -116,6 +116,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			require_once REVAYAT_COMPANION_PATH . 'includes/meta/class-hero-tag-admin.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-dossier-links.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/meta/class-dossier-links-admin.php';
+			require_once REVAYAT_COMPANION_PATH . 'includes/meta/class-situation-room-admin.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-content-service.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-person-identity.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-profile-avatar.php';
@@ -171,6 +172,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			$this->loader->add_action( 'init', $this->post_types, 'register', 10 );
 			// فیلدهای متا در اولویت ۲۰ ثبت می‌شوند تا بعد از CPTها رجیستر شوند
 			$this->loader->add_action( 'init', $this->meta_fields, 'register', 20 );
+			$this->loader->add_action( 'init', 'Revayat_Companion_Situation_Room_Admin', 'bootstrap', 25 );
 			$this->loader->add_filter( 'get_avatar_data', 'Revayat_Companion_Profile_Avatar', 'filter_avatar', 20, 2 );
 			$this->loader->add_action( 'user_edit_form_tag', 'Revayat_Companion_Profile_Avatar', 'form_tag' );
 			$this->loader->add_action( 'show_user_profile', 'Revayat_Companion_Profile_Avatar', 'admin_fields' );
@@ -212,6 +214,8 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			$this->loader->add_action( 'save_post_special_dossier', 'Revayat_Companion_Dossier_Status', 'save_status', 10, 2 );
 			$this->loader->add_action( 'add_meta_boxes', 'Revayat_Companion_Hero_Tag_Admin', 'register_metabox' );
 			$this->loader->add_action( 'save_post_post', 'Revayat_Companion_Hero_Tag_Admin', 'save', 10, 2 );
+			$this->loader->add_action( 'add_meta_boxes', 'Revayat_Companion_Situation_Room_Admin', 'register_metabox' );
+			$this->loader->add_action( 'save_post_situation_room', 'Revayat_Companion_Situation_Room_Admin', 'save', 10, 2 );
 			$this->loader->add_action( 'admin_init', $this->user_portal, 'restrict_admin' );
 			$this->loader->add_action( 'admin_menu', $this->user_portal, 'register_approval_page' );
 			$this->loader->add_action( 'admin_menu', $this->user_portal, 'register_special_access_page' );

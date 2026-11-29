@@ -292,6 +292,45 @@ if ( ! class_exists( 'Revayat_Companion_Meta_Fields' ) ) {
 					'auth_callback'     => array( $this, 'auth_edit_post_meta' ),
 				)
 			);
+
+			register_post_meta(
+				$post_type,
+				'_revayat_scenario_horizon',
+				array(
+					'type'              => 'string',
+					'description'       => 'افق زمانی سناریو در بخش آینده‌نگاری',
+					'single'            => true,
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_text_field',
+					'auth_callback'     => array( $this, 'auth_edit_post_meta' ),
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				'_revayat_scenario_baseline',
+				array(
+					'type'              => 'string',
+					'description'       => 'سناریوی مبنا (محتمل) در بخش آینده‌نگاری',
+					'single'            => true,
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_textarea_field',
+					'auth_callback'     => array( $this, 'auth_edit_post_meta' ),
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				'_revayat_scenario_alternative',
+				array(
+					'type'              => 'string',
+					'description'       => 'سناریوی جایگزین در بخش آینده‌نگاری',
+					'single'            => true,
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_textarea_field',
+					'auth_callback'     => array( $this, 'auth_edit_post_meta' ),
+				)
+			);
 		}
 
 		/**
