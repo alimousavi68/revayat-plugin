@@ -114,7 +114,7 @@ if ( ! class_exists( 'Revayat_Companion_Content_Service' ) ) {
          * Preserve those values rather than treating unrelated taxonomies as empty.
          */
         private static function prime_card_term_relationships(array $posts): void {
-            $taxonomies = ['editorial_placement', 'news_source', 'security_level', 'observatory_badge', 'media_format', 'dossier_topic', 'analyst_field'];
+            $taxonomies = ['editorial_placement', 'news_source', 'security_level', 'observatory_badge', 'media_format', 'dossier_topic', 'analyst_field', 'analyst_tag'];
             $missing = [];
             foreach ($posts as $post) {
                 foreach ($taxonomies as $taxonomy) {
@@ -1030,6 +1030,26 @@ if ( ! class_exists( 'Revayat_Companion_Content_Service' ) ) {
 						'taxonomy' => 'analyst_field',
 						'field'    => 'slug',
 						'terms'    => $active_field,
+					);
+				}
+
+				$active_tag = '';
+				if ( ! empty( $args['tag'] ) && 'all' !== $args['tag'] ) {
+					$active_tag = sanitize_title( $args['tag'] );
+				} elseif ( get_query_var( 'analyst_tag' ) ) {
+					$active_tag = sanitize_title( get_query_var( 'analyst_tag' ) );
+				} elseif ( isset( $_GET['tag'] ) && ! empty( $_GET['tag'] ) ) {
+					$active_tag = sanitize_title( wp_unslash( $_GET['tag'] ) );
+				}
+
+				if ( '' !== $active_tag && taxonomy_exists( 'analyst_tag' ) ) {
+					if ( ! isset( $query_args['tax_query'] ) ) {
+						$query_args['tax_query'] = array();
+					}
+					$query_args['tax_query'][] = array(
+						'taxonomy' => 'analyst_tag',
+						'field'    => 'slug',
+						'terms'    => $active_tag,
 					);
 				}
 

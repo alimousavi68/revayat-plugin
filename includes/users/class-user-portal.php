@@ -808,6 +808,9 @@ class Revayat_Companion_User_Portal {
 		if ( ! in_array( $status, array( 'pending', 'changes_requested', 'rejected', 'approved' ), true ) ) {
 			$status = 'pending';
 		}
+		if ( 'publish' === $post->post_status && 'pending' === $status ) {
+			$status = 'approved';
+		}
 		if ( $note ) {
 			update_post_meta( $post_id, '_revayat_editorial_note', $note );
 		} else {
@@ -821,6 +824,8 @@ class Revayat_Companion_User_Portal {
 			self::$saving_review = false;
 		}
 		if ( $previous_status !== $status ) {
+			$ver = (int) get_post_meta( $post_id, '_rv_note_version', true );
+			update_post_meta( $post_id, '_rv_note_version', $ver + 1 );
 			self::add_editorial_notification( $post, $status );
 			self::send_editorial_email( $post, $status, $note );
 			do_action( 'revayat_analyst_post_status_changed', $post_id, $status, wp_generate_uuid4() );

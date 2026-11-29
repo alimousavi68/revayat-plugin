@@ -133,6 +133,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-auth-flow.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-member-profile.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-member-notes.php';
+			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-note-media.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-private-documents.php';
 			require_once REVAYAT_COMPANION_PATH . 'includes/services/class-situation-media.php';
 			Revayat_Companion_Situation_Media::hooks();
@@ -173,6 +174,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			// فیلدهای متا در اولویت ۲۰ ثبت می‌شوند تا بعد از CPTها رجیستر شوند
 			$this->loader->add_action( 'init', $this->meta_fields, 'register', 20 );
 			$this->loader->add_action( 'init', 'Revayat_Companion_Situation_Room_Admin', 'bootstrap', 25 );
+			$this->loader->add_action( 'init', 'Revayat_Companion_Taxonomies', 'bootstrap_analyst_taxonomies', 26 );
 			$this->loader->add_filter( 'get_avatar_data', 'Revayat_Companion_Profile_Avatar', 'filter_avatar', 20, 2 );
 			$this->loader->add_action( 'user_edit_form_tag', 'Revayat_Companion_Profile_Avatar', 'form_tag' );
 			$this->loader->add_action( 'show_user_profile', 'Revayat_Companion_Profile_Avatar', 'admin_fields' );
@@ -261,6 +263,9 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 				$this->loader->add_action( $prefix . 'revayat_member_note', 'Revayat_Companion_Member_Notes', 'handle' );
 				$this->loader->add_action( $prefix . 'revayat_note_review', 'Revayat_Companion_Member_Notes', 'handle_review' );
 			}
+			$this->loader->add_action( 'wp_ajax_revayat_note_inline_image_upload', 'Revayat_Companion_Note_Media', 'upload_inline_ajax' );
+			$this->loader->add_action( 'wp_ajax_revayat_note_inline_image_delete', 'Revayat_Companion_Note_Media', 'delete_inline_ajax' );
+			$this->loader->add_action( 'before_delete_post', 'Revayat_Companion_Note_Media', 'cleanup_post_media' );
 			$this->loader->add_action( 'wp_ajax_revayat_member_profile', 'Revayat_Companion_Member_Profile', 'handle' );
 			$this->loader->add_action( 'admin_post_revayat_member_profile', 'Revayat_Companion_Member_Profile', 'handle' );
 			foreach ( array( 'wp_ajax_', 'wp_ajax_nopriv_' ) as $prefix ) {

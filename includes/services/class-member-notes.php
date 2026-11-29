@@ -2,14 +2,110 @@
 /** Owner-scoped, versioned note drafts and bounded editorial review. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 class Revayat_Companion_Member_Notes {
+	const MAX_TAGS = 3;
+	const TAG_MIN_LEN = 2;
+	const TAG_MAX_LEN = 32;
+
+	/**
+	 * پالایش و اعتبارسنجی برچسب‌های یادداشت (حداکثر ۳ برچسب کوتاه).
+	 *
+	 * @param mixed $raw رشته یا آرایه برچسب‌ها.
+	 * @return array|\WP_Error
+	 */
+	public static function parse_tags( $raw ) {
+		if ( is_array( $raw ) ) {
+			$raw = implode( ',', $raw );
+		}
+		$text = trim( wp_strip_all_tags( (string) $raw ) );
+		if ( '' === $text ) {
+			return array();
+		}
+		$parts = preg_split( '/[,،\r\n]+/u', $text ) ?: array();
+		$tags  = array();
+		$seen  = array();
+		foreach ( $parts as $part ) {
+			$tag = preg_replace( '/\s+/u', ' ', ltrim( sanitize_text_field( trim( $part ) ), "# \t" ) );
+			if ( '' === $tag ) {
+				continue;
+			}
+			if ( preg_match( '#(?:https?://|www\.|@)#i', $tag ) || preg_match( '/[\x00-\x1F\x7F]/', $tag ) ) {
+				return new WP_Error( 'invalid_tag', 'برچسب نباید شامل لینک، ایمیل یا نویسه‌های غیرمجاز باشد.', array( 'field' => 'analyst_tags' ) );
+			}
+			$len = mb_strlen( $tag );
+			if ( $len < self::TAG_MIN_LEN || $len > self::TAG_MAX_LEN ) {
+				return new WP_Error( 'invalid_tag', 'هر برچسب باید بین ۲ تا ۳۲ نویسه باشد.', array( 'field' => 'analyst_tags' ) );
+			}
+			$key = mb_strtolower( $tag );
+			if ( isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$tags[]       = $tag;
+			if ( count( $tags ) > self::MAX_TAGS ) {
+				return new WP_Error( 'too_many_tags', sprintf( 'حداکثر %s برچسب برای هر یادداشت مجاز است.', number_format_i18n( self::MAX_TAGS ) ), array( 'field' => 'analyst_tags' ) );
+			}
+		}
+		return $tags;
+	}
+	/**
+	 * استخراج شناسه‌های ترم person_author متعلق به پروفایل تحلیلگر همین کاربر.
+	 *
+	 * @param int $user_id شناسه کاربر.
+	 * @return int[]
+	 */
+	private static function owner_person_term_ids( $user_id ) {
+		$person_id = absint( get_user_meta( $user_id, '_revayat_person_id', true ) );
+		if ( ! $person_id || 'person' !== get_post_type( $person_id ) || ! taxonomy_exists( 'person_author' ) ) {
+			return array();
+		}
+		$terms = get_terms( array(
+			'taxonomy'   => 'person_author',
+			'hide_empty' => false,
+			'fields'     => 'ids',
+			'meta_key'   => '_revayat_person_id',
+			'meta_value' => $person_id,
+		) );
+		if ( ! is_wp_error( $terms ) && ! empty( $terms ) ) {
+			return array_map( 'intval', $terms );
+		}
+		$person = get_post( $person_id );
+		if ( $person && $person->post_name ) {
+			$legacy = get_term_by( 'slug', $person->post_name, 'person_author' );
+			if ( $legacy instanceof WP_Term ) {
+				return array( (int) $legacy->term_id );
+			}
+		}
+		return array();
+	}
+
 	public static function listing( $user_id, $page = 1, $search = '', $status = '' ) {
-		$args = array( 'post_type' => 'analyst_post', 'post_status' => array( 'draft', 'pending', 'publish' ), 'author' => $user_id, 'posts_per_page' => 10, 'paged' => max( 1, absint( $page ) ), 's' => sanitize_text_field( $search ) );
+		$args = array( 'post_type' => 'analyst_post', 'post_status' => array( 'draft', 'pending', 'publish' ), 'author' => $user_id, 'posts_per_page' => 10, 'paged' => max( 1, absint( $page ) ), 'orderby' => 'modified', 'order' => 'DESC', 's' => sanitize_text_field( $search ) );
 		if ( in_array( $status, array( 'draft', 'pending', 'publish' ), true ) ) { $args['post_status'] = $status; }
+		$term_ids = self::owner_person_term_ids( $user_id );
+		if ( ! empty( $term_ids ) ) {
+			$args['tax_query'] = array(
+				array(
+					'relation' => 'OR',
+					array( 'taxonomy' => 'person_author', 'field' => 'term_id', 'terms' => $term_ids ),
+					array( 'taxonomy' => 'person_author', 'operator' => 'NOT EXISTS' ),
+				),
+			);
+		}
 		return new WP_Query( $args );
 	}
 	public static function get( $id, $user_id ) {
 		$post = get_post( $id );
-		return $post && 'analyst_post' === $post->post_type && (int) $post->post_author === (int) $user_id ? $post : null;
+		if ( ! $post || 'analyst_post' !== $post->post_type || (int) $post->post_author !== (int) $user_id ) {
+			return null;
+		}
+		$term_ids = self::owner_person_term_ids( $user_id );
+		if ( ! empty( $term_ids ) && taxonomy_exists( 'person_author' ) ) {
+			$post_terms = wp_get_object_terms( $post->ID, 'person_author', array( 'fields' => 'ids' ) );
+			if ( ! is_wp_error( $post_terms ) && ! empty( $post_terms ) && ! array_intersect( array_map( 'intval', $post_terms ), $term_ids ) ) {
+				return null;
+			}
+		}
+		return $post;
 	}
 	public static function save( $user_id, $input ) {
 		if ( ! Revayat_Companion_Member_Policy::active( $user_id ) || ! user_can( $user_id, 'revayat_submit_analyst_post' ) ) { return new WP_Error( 'forbidden', 'ارسال یادداشت پس از تأیید تحلیلگری فعال می‌شود.' ); }
@@ -17,7 +113,7 @@ class Revayat_Companion_Member_Notes {
 		if ( ! preg_match( '/^[a-f0-9-]{36}$/', $token ) ) { return new WP_Error( 'invalid_request', 'شناسه فرم معتبر نیست؛ صفحه را تازه کنید.' ); }
 		return Revayat_Companion_Workflow_Lock::run( 'note-save:' . $user_id, static function () use ( $user_id, $input, $token ) {
 			$mode = sanitize_key( $input['mode'] ?? 'draft' );
-			if ( ! in_array( $mode, array( 'draft', 'submit', 'withdraw' ), true ) ) { return new WP_Error( 'invalid_mode', 'عملیات معتبر نیست.' ); }
+			if ( ! in_array( $mode, array( 'draft', 'submit', 'submit_draft', 'withdraw', 'delete' ), true ) ) { return new WP_Error( 'invalid_mode', 'عملیات معتبر نیست.' ); }
 			$id = absint( $input['post_id'] ?? 0 );
 			if ( ! $id ) { $id = (int) get_user_meta( $user_id, '_rv_note_request_' . $token, true ); }
 			$post = $id ? self::get( $id, $user_id ) : null;
@@ -31,11 +127,69 @@ class Revayat_Companion_Member_Notes {
 				wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) ); update_post_meta( $id, '_revayat_review_status', 'draft' ); update_post_meta( $id, '_rv_note_version', $version + 1 );
 				return array( 'message' => 'یادداشت به پیش‌نویس برگشت.', 'reload' => true );
 			}
-			if ( $post && ( 'draft' !== $post->post_status || ! in_array( $review, array( '', 'draft', 'changes_requested', 'rejected' ), true ) ) ) { return new WP_Error( 'locked', 'این یادداشت قفل است؛ ابتدا وضعیت بررسی آن را پیگیری کنید.' ); }
-			$title = sanitize_text_field( $input['post_title'] ?? '' ); $content = wp_kses_post( $input['post_content'] ?? '' );
-			if ( mb_strlen( $title ) < 5 || mb_strlen( wp_strip_all_tags( $content ) ) < ( 'submit' === $mode ? 50 : 1 ) || mb_strlen( $content ) > 200000 ) { return new WP_Error( 'invalid_post', 'عنوان حداقل ۵ نویسه و متن ارسالی حداقل ۵۰ نویسه لازم دارد.' ); }
+			if ( 'delete' === $mode ) {
+				if ( ! $post || ! in_array( $post->post_status, array( 'draft', 'pending' ), true ) ) { return new WP_Error( 'invalid_state', 'فقط یادداشت‌های پیش‌نویس یا در انتظار بررسی قابل حذف هستند.' ); }
+				$deleted = wp_delete_post( $id, true );
+				if ( ! $deleted ) { return new WP_Error( 'delete_failed', 'حذف یادداشت انجام نشد؛ دوباره تلاش کنید.' ); }
+				return array( 'message' => 'یادداشت با موفقیت حذف شد.', 'redirect' => home_url( '/dashboard/?view=notes' ), 'reload' => true );
+			}
+			if ( 'submit_draft' === $mode ) {
+				if ( ! $post || 'draft' !== $post->post_status || ! in_array( $review, array( '', 'draft', 'changes_requested', 'rejected' ), true ) ) {
+					return new WP_Error( 'invalid_state', 'این پیش‌نویس در وضعیت قابل ارسال نیست.' );
+				}
+				if ( mb_strlen( trim( (string) $post->post_title ) ) < 5 ) {
+					return new WP_Error( 'invalid_post', 'عنوان یادداشت باید حداقل ۵ نویسه باشد؛ ابتدا آن را ویرایش کنید.' );
+				}
+				$draft_text_len = mb_strlen( trim( wp_strip_all_tags( (string) $post->post_content ) ) );
+				if ( $draft_text_len < 50 ) {
+					return new WP_Error(
+						'invalid_post',
+						sprintf(
+							'متن پیش‌نویس برای ارسال جهت بررسی باید حداقل ۵۰ نویسه باشد (فعلاً %s نویسه دارد؛ ابتدا گزینه ویرایش را بزنید).',
+							number_format_i18n( $draft_text_len )
+						)
+					);
+				}
+				wp_update_post( array( 'ID' => $id, 'post_status' => 'pending' ) );
+				update_post_meta( $id, '_revayat_review_status', 'pending' );
+				update_post_meta( $id, '_rv_note_version', $version + 1 );
+				update_post_meta( $id, '_rv_last_request', $token );
+				do_action( 'revayat_analyst_post_status_changed', $id, 'pending', 'note:' . $id . ':' . ( $version + 1 ) );
+				return array( 'message' => 'یادداشت برای بررسی ارسال شد.', 'reload' => true );
+			}
+			if ( $post && ( ! in_array( $post->post_status, array( 'draft', 'pending' ), true ) || ! in_array( $review, array( '', 'draft', 'pending', 'changes_requested', 'rejected' ), true ) ) ) { return new WP_Error( 'locked', 'این یادداشت منتشر شده و از پنل قابل ویرایش نیست.' ); }
+			$parsed_tags = self::parse_tags( $input['analyst_tags'] ?? '' );
+			if ( is_wp_error( $parsed_tags ) ) { return $parsed_tags; }
+			$featured_check = class_exists( 'Revayat_Companion_Note_Media' ) ? Revayat_Companion_Note_Media::preflight_upload( $_FILES['featured_image'] ?? array() ) : null;
+			if ( is_wp_error( $featured_check ) ) { return $featured_check; }
+			$title    = sanitize_text_field( $input['post_title'] ?? '' );
+			$content  = class_exists( 'Revayat_Companion_Note_Media' )
+				? Revayat_Companion_Note_Media::sanitize_note_content( $input['post_content'] ?? '', $id, $user_id )
+				: wp_kses_post( $input['post_content'] ?? '' );
+			$text_len = mb_strlen( trim( wp_strip_all_tags( $content ) ) );
+			if ( mb_strlen( $title ) < 5 ) {
+				return new WP_Error( 'invalid_post', 'عنوان یادداشت باید حداقل ۵ نویسه باشد.', array( 'field' => 'post_title' ) );
+			}
+			if ( mb_strlen( $content ) > 200000 ) {
+				return new WP_Error( 'invalid_post', 'حجم متن یادداشت بیش از سقف مجاز است.' );
+			}
+			if ( 'submit' === $mode && $text_len < 50 ) {
+				return new WP_Error(
+					'invalid_post',
+					sprintf(
+						'متن یادداشت برای ارسال جهت بررسی باید حداقل ۵۰ نویسه باشد (فعلاً %s نویسه وارد شده؛ می‌توانید ابتدا آن را به‌عنوان پیش‌نویس ذخیره کنید).',
+						number_format_i18n( $text_len )
+					),
+					array( 'field' => 'post_content' )
+				);
+			}
 			$result = wp_insert_post( array( 'ID' => $id, 'post_type' => 'analyst_post', 'post_status' => 'draft', 'post_author' => $user_id, 'post_title' => $title, 'post_content' => $content, 'post_excerpt' => sanitize_textarea_field( $input['post_excerpt'] ?? '' ), 'comment_status' => 'open' ), true );
 			if ( is_wp_error( $result ) ) { return $result; }
+			$featured_state = array( 'featured_id' => 0, 'featured_url' => '' );
+			if ( class_exists( 'Revayat_Companion_Note_Media' ) ) {
+				$featured_state = Revayat_Companion_Note_Media::process_featured( $result, $user_id, $input, $_FILES );
+				if ( is_wp_error( $featured_state ) ) { return $featured_state; }
+			}
 			$person = absint( get_user_meta( $user_id, '_revayat_person_id', true ) );
 			if ( $person && 'person' === get_post_type( $person ) ) {
 				$term = Revayat_Companion_Person_Identity::ensure_term_for_person( $person );
@@ -44,12 +198,28 @@ class Revayat_Companion_Member_Notes {
 				}
 			}
 			$field = absint( $input['analyst_field'] ?? 0 );
-			if ( $field && term_exists( $field, 'analyst_field' ) ) { wp_set_object_terms( $result, array( $field ), 'analyst_field' ); }
+			if ( taxonomy_exists( 'analyst_field' ) ) {
+				wp_set_object_terms( $result, ( $field && term_exists( $field, 'analyst_field' ) ) ? array( $field ) : array(), 'analyst_field' );
+			}
+			if ( taxonomy_exists( 'analyst_tag' ) ) {
+				wp_set_object_terms( $result, $parsed_tags, 'analyst_tag', false );
+			}
 			update_post_meta( $result, '_revayat_review_status', 'submit' === $mode ? 'pending' : 'draft' );
 			update_post_meta( $result, '_rv_note_version', $version + 1 ); update_post_meta( $result, '_rv_last_request', $token );
 			if ( ! $id ) { update_user_meta( $user_id, '_rv_note_request_' . $token, $result ); }
 			if ( 'submit' === $mode ) { wp_update_post( array( 'ID' => $result, 'post_status' => 'pending' ) ); do_action( 'revayat_analyst_post_status_changed', $result, 'pending', 'note:' . $result . ':' . ( $version + 1 ) ); }
-			return array( 'message' => 'submit' === $mode ? 'یادداشت برای بررسی ارسال شد.' : 'پیش‌نویس ذخیره شد.', 'id' => $result, 'version' => $version + 1, 'request_key' => wp_generate_uuid4(), 'redirect' => 'submit' === $mode ? home_url( '/dashboard/?view=notes' ) : '' );
+			$inline_items = class_exists( 'Revayat_Companion_Note_Media' ) ? Revayat_Companion_Note_Media::list_inline_images( $result, $user_id ) : array();
+			return array(
+				'message'       => 'submit' === $mode ? 'یادداشت برای بررسی ارسال شد.' : 'پیش‌نویس ذخیره شد.',
+				'id'            => $result,
+				'version'       => $version + 1,
+				'request_key'   => wp_generate_uuid4(),
+				'redirect'      => 'submit' === $mode ? home_url( '/dashboard/?view=notes' ) : '',
+				'featured_id'   => $featured_state['featured_id'],
+				'featured_url'  => $featured_state['featured_url'],
+				'inline_images' => $inline_items,
+				'analyst_tags'  => $parsed_tags,
+			);
 		} );
 	}
 	public static function handle() {

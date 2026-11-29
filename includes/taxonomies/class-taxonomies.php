@@ -47,6 +47,7 @@ if ( ! class_exists( 'Revayat_Companion_Taxonomies' ) ) {
 			$this->register_dossier_topic();
 			$this->register_observatory_badge();
 			$this->register_analyst_field();
+			$this->register_analyst_tag();
 			$this->register_media_format();
 		}
 
@@ -362,6 +363,66 @@ if ( ! class_exists( 'Revayat_Companion_Taxonomies' ) ) {
 			);
 
 			register_taxonomy( 'analyst_field', array( 'analyst_post', 'person' ), $args );
+		}
+
+		/**
+		 * ثبت تاکسونومی غیرسلسله‌مراتبی برچسب یادداشت‌های تحلیلی.
+		 *
+		 * @return void
+		 */
+		protected function register_analyst_tag() {
+			$labels = array(
+				'name'                       => 'برچسب‌های یادداشت',
+				'singular_name'              => 'برچسب یادداشت',
+				'menu_name'                  => 'برچسب‌ها',
+				'all_items'                  => 'همه برچسب‌ها',
+				'edit_item'                  => 'ویرایش برچسب',
+				'update_item'                => 'به‌روزرسانی برچسب',
+				'add_new_item'               => 'افزودن برچسب جدید',
+				'new_item_name'              => 'نام برچسب جدید',
+				'separate_items_with_commas' => 'برچسب‌ها را با ویرگول جدا کنید',
+				'search_items'               => 'جستجوی برچسب‌ها',
+				'not_found'                  => 'برچسبی یافت نشد.',
+			);
+
+			$args = array(
+				'labels'            => $labels,
+				'hierarchical'      => false,
+				'public'            => true,
+				'show_ui'           => true,
+				'show_admin_column' => true,
+				'show_in_rest'      => true,
+				'query_var'         => true,
+				'rewrite'           => array(
+					'slug'       => 'analyst-tag',
+					'with_front' => false,
+				),
+			);
+
+			register_taxonomy( 'analyst_tag', array( 'analyst_post' ), $args );
+		}
+
+		/**
+		 * ایجاد یک‌باره گزینه عمومی «تحلیل عمومی و بین‌رشته‌ای» و بازنشانی قوانین پیوند یکتا برای analyst_tag.
+		 *
+		 * @return void
+		 */
+		public static function bootstrap_analyst_taxonomies() {
+			if ( taxonomy_exists( 'analyst_field' ) && ! get_option( 'revayat_analyst_general_field_seeded' ) ) {
+				if ( ! term_exists( 'general', 'analyst_field' ) ) {
+					wp_insert_term(
+						'تحلیل عمومی و بین‌رشته‌ای',
+						'analyst_field',
+						array( 'slug' => 'general' )
+					);
+				}
+				update_option( 'revayat_analyst_general_field_seeded', 1, false );
+			}
+
+			if ( taxonomy_exists( 'analyst_tag' ) && 1 !== (int) get_option( 'revayat_analyst_tag_rewrite_version', 0 ) ) {
+				flush_rewrite_rules( false );
+				update_option( 'revayat_analyst_tag_rewrite_version', 1, false );
+			}
 		}
 
 		/**
