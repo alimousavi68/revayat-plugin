@@ -47,16 +47,18 @@ class Revayat_Companion_Admin_Notifications {
   self::$snapshots = array(); if ( $before !== $state && 'draft' !== $state ) { update_option( 'revayat_admin_queue_revision', wp_generate_uuid4(), false ); }
   if ( 'pending' === $state && $before !== $state ) { update_post_meta( $id, '_rv_submitted_at', time() ); }
  }
- public static function url( $args = array() ) { return add_query_arg( array_merge( array( 'page' => 'revayat-member-applications' ), $args ), admin_url( 'users.php' ) ); }
+ public static function url( $args = array() ) { return add_query_arg( array_merge( array( 'page' => 'revayat-member-applications' ), $args ), admin_url( 'admin.php' ) ); }
  private static function sql( $unread = false ) {
   global $wpdb;
   $svc_filter = '';
+  $types_sql  = "('analyst','situation')";
   if ( class_exists( 'Revayat_Companion_Editorial_Access' ) && Revayat_Companion_Editorial_Access::is_service_editor() ) {
-   $svc_ids = array_map( 'intval', Revayat_Companion_Editorial_Access::user_service_ids() );
-   $in_list = ! empty( $svc_ids ) ? implode( ',', $svc_ids ) : '0';
+   $svc_ids    = array_map( 'intval', Revayat_Companion_Editorial_Access::user_service_ids() );
+   $in_list    = ! empty( $svc_ids ) ? implode( ',', $svc_ids ) : '0';
    $svc_filter = " AND (sv.meta_value IS NULL OR sv.meta_value='' OR sv.meta_value='0' OR CAST(sv.meta_value AS UNSIGNED) IN ($in_list))";
+   $types_sql  = "('analyst')";
   }
-  $sql = " FROM $wpdb->posts p INNER JOIN $wpdb->postmeta s ON s.post_id=p.ID AND s.meta_key='_rv_state' AND s.meta_value='pending' INNER JOIN $wpdb->postmeta t ON t.post_id=p.ID AND t.meta_key='_rv_type' AND t.meta_value IN ('analyst','situation') LEFT JOIN $wpdb->postmeta v ON v.post_id=p.ID AND v.meta_key='_rv_version' LEFT JOIN $wpdb->postmeta d ON d.post_id=p.ID AND d.meta_key='_rv_submitted_at' LEFT JOIN $wpdb->postmeta sv ON sv.post_id=p.ID AND sv.meta_key='_rv_service_id' LEFT JOIN $wpdb->usermeta r ON r.user_id=%d AND r.meta_key=CONCAT('_rv_admin_read_',p.ID) WHERE p.post_type='rv_application' AND p.post_status='private'" . $svc_filter;
+  $sql = " FROM $wpdb->posts p INNER JOIN $wpdb->postmeta s ON s.post_id=p.ID AND s.meta_key='_rv_state' AND s.meta_value='pending' INNER JOIN $wpdb->postmeta t ON t.post_id=p.ID AND t.meta_key='_rv_type' AND t.meta_value IN {$types_sql} LEFT JOIN $wpdb->postmeta v ON v.post_id=p.ID AND v.meta_key='_rv_version' LEFT JOIN $wpdb->postmeta d ON d.post_id=p.ID AND d.meta_key='_rv_submitted_at' LEFT JOIN $wpdb->postmeta sv ON sv.post_id=p.ID AND sv.meta_key='_rv_service_id' LEFT JOIN $wpdb->usermeta r ON r.user_id=%d AND r.meta_key=CONCAT('_rv_admin_read_',p.ID) WHERE p.post_type='rv_application' AND p.post_status='private'" . $svc_filter;
   if ( $unread ) { $sql .= ' AND COALESCE(CAST(r.meta_value AS UNSIGNED),0)<GREATEST(COALESCE(CAST(v.meta_value AS UNSIGNED),1),1)'; }
   return $wpdb->prepare( $sql, get_current_user_id() );
  }
@@ -96,8 +98,10 @@ class Revayat_Companion_Admin_Notifications {
  }
  public static function legacy_items() {
   if ( ! self::permitted() ) { return array(); }
+  $is_service_editor = class_exists( 'Revayat_Companion_Editorial_Access' ) && Revayat_Companion_Editorial_Access::is_service_editor();
+  $type_map          = $is_service_editor ? array( 'analyst' => '_revayat_approval_status' ) : array( 'analyst' => '_revayat_approval_status', 'situation' => '_revayat_special_access_status' );
   global $wpdb; $items = array();
-  foreach ( array( 'analyst' => '_revayat_approval_status', 'situation' => '_revayat_special_access_status' ) as $type => $key ) {
+  foreach ( $type_map as $type => $key ) {
    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT DISTINCT u.ID,u.display_name,u.user_registered FROM $wpdb->users u JOIN $wpdb->usermeta s ON s.user_id=u.ID AND s.meta_key=%s AND s.meta_value='pending' WHERE NOT EXISTS(SELECT 1 FROM $wpdb->posts p JOIN $wpdb->postmeta t ON t.post_id=p.ID AND t.meta_key='_rv_type' AND t.meta_value=%s WHERE p.post_type='rv_application' AND p.post_status='private' AND p.post_author=u.ID)", $key, $type ), ARRAY_A );
    update_meta_cache( 'user', array_map( 'intval', array_column( $rows, 'ID' ) ) );
    foreach ( $rows as $row ) {
@@ -147,10 +151,14 @@ class Revayat_Companion_Admin_Notifications {
  public static function badge( $count, $type ) { return '<span class="awaiting-mod rv-admin-count" data-rv-count="' . esc_attr( $type ) . '"' . ( $count ? '' : ' hidden' ) . '><span class="pending-count">' . esc_html( number_format_i18n( $count ) ) . '</span></span>'; }
  public static function badges() {
   if ( ! self::permitted() ) { return; }
-  global $submenu, $menu;
-  $s = self::snapshot(); $targets = array( 'revayat-member-applications' => 'pending', 'revayat-analyst-approvals' => 'analyst', 'revayat-special-access' => 'situation' );
-  foreach ( $submenu['users.php'] ?? array() as $key => $item ) { if ( isset( $targets[ $item[2] ] ) ) { $type = $targets[ $item[2] ]; $submenu['users.php'][ $key ][0] .= ' ' . self::badge( $s[ $type ], $type ); } }
-  foreach ( $menu as $key => $item ) { if ( 'users.php' === $item[2] ) { $menu[ $key ][0] .= ' ' . self::badge( $s['pending'], 'pending' ); break; } }
+  global $menu;
+  $s = self::snapshot();
+  foreach ( $menu as $key => $item ) {
+   if ( isset( $item[2] ) && 'revayat-member-applications' === $item[2] ) {
+    $menu[ $key ][0] .= ' ' . self::badge( $s['pending'], 'pending' );
+    break;
+   }
+  }
  }
  public static function bar( $bar ) {
   if ( ! is_admin() || ! self::permitted() ) { return; }

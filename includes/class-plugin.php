@@ -185,6 +185,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			$this->loader->add_action( 'save_post_person', 'Revayat_Companion_Person_Identity', 'sync_person', 20, 2 );
 			$this->loader->add_action( 'transition_post_status', 'Revayat_Companion_Analyst_Ratings', 'handle_status_change', 20, 3 );
 			$this->loader->add_action( 'set_object_terms', 'Revayat_Companion_Analyst_Ratings', 'handle_terms_change', 20, 6 );
+			Revayat_Companion_Analyst_Ratings::hooks();
 		}
 
 		/**
@@ -219,8 +220,6 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			$this->loader->add_action( 'add_meta_boxes', 'Revayat_Companion_Situation_Room_Admin', 'register_metabox' );
 			$this->loader->add_action( 'save_post_situation_room', 'Revayat_Companion_Situation_Room_Admin', 'save', 10, 2 );
 			$this->loader->add_action( 'admin_init', $this->user_portal, 'restrict_admin' );
-			$this->loader->add_action( 'admin_menu', $this->user_portal, 'register_approval_page' );
-			$this->loader->add_action( 'admin_menu', $this->user_portal, 'register_special_access_page' );
 			$this->loader->add_action( 'admin_post_revayat_review_user', $this->user_portal, 'handle_review_user' );
 			$this->loader->add_action( 'admin_post_revayat_review_special_access', $this->user_portal, 'handle_review_special_access' );
 			$this->loader->add_action( 'add_meta_boxes', $this->user_portal, 'register_editorial_note_metabox' );
@@ -248,6 +247,7 @@ if ( ! class_exists( 'Revayat_Companion_Plugin' ) ) {
 			$this->loader->add_action( 'init', $this->user_portal, 'enforce_active_session', 20 );
 			$this->loader->add_filter( 'wp_authenticate_user', $this->user_portal, 'prevent_suspended_authentication', 30, 1 );
 			$this->loader->add_action( 'init', 'Revayat_Companion_Member_Applications', 'register' );
+			$this->loader->add_filter( 'pre_option_comment_registration', 'Revayat_Companion_Member_Policy', 'require_comment_registration' );
             $this->loader->add_filter( 'preprocess_comment', 'Revayat_Companion_Member_Policy', 'comment_guard' );
             $this->loader->add_filter( 'pre_comment_approved', 'Revayat_Companion_Member_Policy', 'moderate_guest_comment', 20, 2 );
 			$this->loader->add_action( 'admin_menu', 'Revayat_Companion_Member_Applications_Admin', 'menu' );

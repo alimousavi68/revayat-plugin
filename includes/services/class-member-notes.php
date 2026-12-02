@@ -228,20 +228,32 @@ class Revayat_Companion_Member_Notes {
 		Revayat_Companion_Member_Profile::respond( $result, 'notes' );
 	}
 	public static function review_queue( $user_id ) {
-		$admin = user_can( $user_id, 'edit_others_posts' );
+		if ( ! Revayat_Companion_Admin_Notifications::can_manage( $user_id ) ) {
+			return array();
+		}
 		$args = array( 'post_type' => 'analyst_post', 'post_status' => 'pending', 'posts_per_page' => 30 );
-		if ( ! $admin ) { $args['meta_query'] = array( array( 'key' => '_rv_reviewer', 'value' => $user_id, 'type' => 'NUMERIC' ) ); }
-		return user_can( $user_id, 'revayat_review_notes' ) || $admin ? get_posts( $args ) : array();
+		if ( class_exists( 'Revayat_Companion_Editorial_Access' ) && Revayat_Companion_Editorial_Access::is_service_editor( (int) $user_id ) ) {
+			if ( ! Revayat_Companion_Editorial_Access::has_all_analyst_fields( (int) $user_id ) ) {
+				$fields = Revayat_Companion_Editorial_Access::user_analyst_field_ids( (int) $user_id );
+				if ( empty( $fields ) ) {
+					return array();
+				}
+				$args['tax_query'] = array( array( 'taxonomy' => 'analyst_field', 'field' => 'term_id', 'terms' => $fields ) );
+			}
+		}
+		return get_posts( $args );
 	}
 	public static function review( $reviewer, $input ) {
 		$id = absint( $input['post_id'] ?? 0 );
 		return Revayat_Companion_Workflow_Lock::run( 'note-save:' . (int) get_post_field( 'post_author', $id ), static function () use ( $reviewer, $input, $id ) {
-			$post = get_post( $id ); $admin = user_can( $reviewer, 'edit_others_posts' );
-			if ( ! Revayat_Companion_Member_Policy::active( $reviewer ) || ! $post || 'analyst_post' !== $post->post_type || 'pending' !== $post->post_status || ( ! $admin && ( ! user_can( $reviewer, 'revayat_review_notes' ) || (int) get_post_meta( $id, '_rv_reviewer', true ) !== (int) $reviewer ) ) || Revayat_Companion_Member_Policy::owns_note( $reviewer, $post ) ) { return new WP_Error( 'forbidden', 'مجوز بررسی این یادداشت را ندارید.' ); }
+			$post = get_post( $id );
+			$can  = Revayat_Companion_Admin_Notifications::can_manage( $reviewer )
+				&& ( ! class_exists( 'Revayat_Companion_Editorial_Access' ) || ! Revayat_Companion_Editorial_Access::is_service_editor( (int) $reviewer ) || Revayat_Companion_Editorial_Access::service_editor_can_access_analyst_post( (int) $reviewer, $post ) );
+			if ( ! Revayat_Companion_Member_Policy::active( $reviewer ) || ! $post || 'analyst_post' !== $post->post_type || 'pending' !== $post->post_status || ! $can || Revayat_Companion_Member_Policy::owns_note( $reviewer, $post ) ) { return new WP_Error( 'forbidden', 'مجوز بررسی این یادداشت را ندارید.' ); }
 			$version = (int) get_post_meta( $id, '_rv_note_version', true );
 			if ( $version !== (int) ( $input['version'] ?? -1 ) ) { return new WP_Error( 'conflict', 'نسخه یادداشت تغییر کرده است.' ); }
 			$decision = sanitize_key( $input['decision'] ?? '' ); $reason = sanitize_textarea_field( $input['reason'] ?? '' );
-			if ( ! in_array( $decision, array( 'approved', 'changes_requested', 'rejected', 'recommended' ), true ) || ( 'approved' === $decision && ! $admin ) || ( in_array( $decision, array( 'changes_requested', 'rejected' ), true ) && mb_strlen( $reason ) < 5 ) ) { return new WP_Error( 'invalid_decision', 'تصمیم و توضیح معتبر وارد کنید؛ انتشار نهایی با تحریریه است.' ); }
+			if ( ! in_array( $decision, array( 'approved', 'changes_requested', 'rejected', 'recommended' ), true ) || ( in_array( $decision, array( 'changes_requested', 'rejected' ), true ) && mb_strlen( $reason ) < 5 ) ) { return new WP_Error( 'invalid_decision', 'تصمیم و توضیح معتبر وارد کنید.' ); }
 			add_post_meta( $id, '_rv_review_history', array( 'actor' => $reviewer, 'decision' => $decision, 'reason' => $reason, 'at' => time() ) );
 			update_post_meta( $id, '_revayat_editorial_note', $reason ); update_post_meta( $id, '_rv_note_version', $version + 1 );
 			if ( 'recommended' !== $decision ) { update_post_meta( $id, '_revayat_review_status', $decision ); wp_update_post( array( 'ID' => $id, 'post_status' => 'approved' === $decision ? 'publish' : 'draft' ) ); do_action( 'revayat_analyst_post_status_changed', $id, $decision, 'note:' . $id . ':' . ( $version + 1 ) ); }

@@ -32,6 +32,30 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 	class Revayat_Companion_Post_Types {
 
 		/**
+		 * نگاشت قابلیت‌های مشترک برای بخش‌های کلان تحریریه (مدیر کل و سردبیر).
+		 *
+		 * @return array<string, string>
+		 */
+		protected static function editorial_section_caps(): array {
+			return array(
+				'edit_post'              => 'edit_editorial_section',
+				'read_post'              => 'read_editorial_section',
+				'delete_post'            => 'delete_editorial_section',
+				'edit_posts'             => 'revayat_manage_editorial_sections',
+				'edit_others_posts'      => 'revayat_manage_editorial_sections',
+				'publish_posts'          => 'revayat_manage_editorial_sections',
+				'read_private_posts'     => 'revayat_manage_editorial_sections',
+				'delete_posts'           => 'revayat_manage_editorial_sections',
+				'delete_private_posts'   => 'revayat_manage_editorial_sections',
+				'delete_published_posts' => 'revayat_manage_editorial_sections',
+				'delete_others_posts'    => 'revayat_manage_editorial_sections',
+				'edit_private_posts'     => 'revayat_manage_editorial_sections',
+				'edit_published_posts'   => 'revayat_manage_editorial_sections',
+				'create_posts'           => 'revayat_manage_editorial_sections',
+			);
+		}
+
+		/**
 		 * ثبت کلیه CPTها در هوک init وردپرس
 		 *
 		 * @return void
@@ -83,7 +107,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'situation-room',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capabilities'       => self::editorial_section_caps(),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'situation-room',
 				'hierarchical'       => false,
 				'menu_position'      => 20,
@@ -131,7 +156,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'dossiers',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capabilities'       => self::editorial_section_caps(),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'dossiers',
 				'hierarchical'       => false,
 				'menu_position'      => 21,
@@ -179,7 +205,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'observatory',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capabilities'       => self::editorial_section_caps(),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'observatory',
 				'hierarchical'       => false,
 				'menu_position'      => 22,
@@ -227,7 +254,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'analysts',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capability_type'    => array( 'analyst_post', 'analyst_posts' ),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'analysts',
 				'hierarchical'       => false,
 				'menu_position'      => 23,
@@ -275,7 +303,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'multimedia',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capabilities'       => self::editorial_section_caps(),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'multimedia',
 				'hierarchical'       => false,
 				'menu_position'      => 24,
@@ -323,7 +352,8 @@ if ( ! class_exists( 'Revayat_Companion_Post_Types' ) ) {
 					'slug'       => 'person',
 					'with_front' => false,
 				),
-				'capability_type'    => 'post',
+				'capabilities'       => self::editorial_section_caps(),
+				'map_meta_cap'       => true,
 				'has_archive'        => 'persons',
 				'hierarchical'       => false,
 				'menu_position'      => 25,

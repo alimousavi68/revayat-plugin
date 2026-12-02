@@ -6,11 +6,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Revayat_Companion_Analyst_Ratings {
-	const SEED_META = '_revayat_analyst_seed_score';
-	const SCORE_META = '_revayat_analyst_score';
-	const COUNT_META = '_revayat_analyst_votes';
-	const SUM_META   = '_revayat_analyst_vote_sum';
-	const READY_META = '_revayat_analyst_rating_ready';
+	const SEED_META          = '_revayat_analyst_seed_score';
+	const SCORE_META         = '_revayat_analyst_score';
+	const COUNT_META         = '_revayat_analyst_votes';
+	const SUM_META           = '_revayat_analyst_vote_sum';
+	const READY_META         = '_revayat_analyst_rating_ready';
+	const FEATURED_HOME_META = '_revayat_analyst_featured_home';
+
+	/**
+	 * ثبت هوک‌های ستون امتیاز، مرتب‌سازی و انتخاب دستی صفحه اصلی در پیشخوان.
+	 */
+	public static function hooks() {
+		add_filter( 'manage_analyst_post_posts_columns', array( __CLASS__, 'admin_columns' ) );
+		add_action( 'manage_analyst_post_posts_custom_column', array( __CLASS__, 'render_admin_column' ), 10, 2 );
+		add_filter( 'manage_edit-analyst_post_sortable_columns', array( __CLASS__, 'sortable_columns' ) );
+		add_action( 'pre_get_posts', array( __CLASS__, 'filter_and_sort_admin_query' ) );
+		add_filter( 'posts_clauses', array( __CLASS__, 'score_order_clauses' ), 10, 2 );
+		add_action( 'restrict_manage_posts', array( __CLASS__, 'admin_filters' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'admin_featured_notice' ) );
+		add_action( 'admin_post_revayat_toggle_analyst_featured', array( __CLASS__, 'handle_toggle_featured' ) );
+	}
 
 	/** ثبت رأی با قفل کوتاه دیتابیسی و بازسازی تجمیع پس از نوشتن منبع. */
 	public static function record_vote( $post_id, $user_id, $rating ) {
@@ -174,5 +189,190 @@ class Revayat_Companion_Analyst_Ratings {
 			}
 		);
 		return array_slice( $people, 0, max( 1, min( 50, absint( $limit ) ) ) );
+	}
+
+	/**
+	 * آیا حداقل یک یادداشت منتشرشده به‌صورت دستی برای صفحه اصلی انتخاب شده است؟
+	 */
+	public static function has_featured_home_posts(): bool {
+		$ids = get_posts(
+			array(
+				'post_type'      => 'analyst_post',
+				'post_status'    => 'publish',
+				'has_password'   => false,
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'meta_key'       => self::FEATURED_HOME_META,
+				'meta_value'     => '1',
+				'no_found_rows'  => true,
+			)
+		);
+		return ! empty( $ids );
+	}
+
+	/**
+	 * ستون‌های وضعیت بررسی، امتیاز/آرا و انتخاب صفحه اصلی در لیست یادداشت‌های تحلیلی.
+	 */
+	public static function admin_columns( array $columns ): array {
+		$updated = array();
+		foreach ( $columns as $key => $label ) {
+			if ( 'date' === $key ) {
+				$updated['rv_review_status'] = 'وضعیت بررسی';
+				$updated['rv_rating']        = 'امتیاز و آرا';
+				$updated['rv_featured_home'] = 'صفحه اصلی';
+			}
+			$updated[ $key ] = $label;
+		}
+		return $updated;
+	}
+
+	public static function sortable_columns( array $columns ): array {
+		$columns['rv_rating'] = 'rv_analyst_score';
+		return $columns;
+	}
+
+	public static function render_admin_column( string $column, int $post_id ): void {
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return;
+		}
+		if ( 'rv_review_status' === $column ) {
+			$labels = class_exists( 'Revayat_Companion_User_Portal' ) ? Revayat_Companion_User_Portal::get_review_status_labels() : array();
+			$status = (string) get_post_meta( $post_id, '_revayat_review_status', true );
+			if ( '' === $status ) {
+				$status = 'publish' === $post->post_status ? 'approved' : ( 'pending' === $post->post_status ? 'pending' : 'draft' );
+			}
+			echo esc_html( $labels[ $status ] ?? $status );
+			return;
+		}
+		if ( 'rv_rating' === $column ) {
+			$summary = self::get_summary( $post_id, false );
+			if ( $summary['average'] > 0 ) {
+				printf(
+					'<strong>★ %s</strong> <span class="description">(%s رأی)</span>',
+					esc_html( number_format( (float) $summary['average'], 1 ) ),
+					esc_html( number_format_i18n( (int) $summary['count'] ) )
+				);
+			} else {
+				echo '<span class="description">بدون امتیاز</span>';
+			}
+			return;
+		}
+		if ( 'rv_featured_home' === $column ) {
+			if ( 'publish' !== $post->post_status ) {
+				echo '<span class="description">پس از انتشار</span>';
+				return;
+			}
+			$is_featured = '1' === (string) get_post_meta( $post_id, self::FEATURED_HOME_META, true );
+			$can_toggle  = current_user_can( 'revayat_feature_analyst_homepage' ) && current_user_can( 'edit_post', $post_id );
+			if ( ! $can_toggle ) {
+				echo $is_featured ? '<strong>منتخب صفحه اصلی</strong>' : '<span class="description">—</span>';
+				return;
+			}
+			$url = wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'  => 'revayat_toggle_analyst_featured',
+						'post_id' => $post_id,
+					),
+					admin_url( 'admin-post.php' )
+				),
+				'rv_toggle_analyst_featured_' . $post_id
+			);
+			if ( $is_featured ) {
+				printf(
+					'<span style="color:#0a7d32;font-weight:600;">در صفحه اصلی ✓</span><br><a href="%s" class="button-link">حذف از صفحه اصلی</a>',
+					esc_url( $url )
+				);
+			} else {
+				printf(
+					'<a href="%s" class="button button-small">انتخاب برای صفحه اصلی</a>',
+					esc_url( $url )
+				);
+			}
+		}
+	}
+
+	public static function admin_filters( string $post_type ): void {
+		if ( 'analyst_post' !== $post_type ) {
+			return;
+		}
+		$home_filter = sanitize_key( wp_unslash( $_GET['rv_home_filter'] ?? '' ) );
+		$top_rated   = ! empty( $_GET['rv_top_rated'] );
+		?>
+		<select name="rv_home_filter">
+			<option value=""><?php esc_html_e( 'همه یادداشت‌ها (صفحه اصلی)', 'revayat-companion' ); ?></option>
+			<option value="featured" <?php selected( $home_filter, 'featured' ); ?>><?php esc_html_e( 'فقط منتخب‌های صفحه اصلی', 'revayat-companion' ); ?></option>
+		</select>
+		<label style="margin-inline: 6px; display: inline-flex; align-items: center; gap: 4px;">
+			<input type="checkbox" name="rv_top_rated" value="1" <?php checked( $top_rated ); ?>>
+			<span><?php esc_html_e( 'بیشترین امتیاز اول', 'revayat-companion' ); ?></span>
+		</label>
+		<?php
+	}
+
+	public static function filter_and_sort_admin_query( $query ): void {
+		if ( ! is_admin() || ! $query->is_main_query() || 'analyst_post' !== $query->get( 'post_type' ) ) {
+			return;
+		}
+		if ( 'featured' === sanitize_key( wp_unslash( $_GET['rv_home_filter'] ?? '' ) ) ) {
+			$meta_query   = (array) $query->get( 'meta_query' );
+			$meta_query[] = array( 'key' => self::FEATURED_HOME_META, 'value' => '1' );
+			$query->set( 'meta_query', $meta_query );
+		}
+		$orderby = (string) $query->get( 'orderby' );
+		if ( 'rv_analyst_score' === $orderby || ! empty( $_GET['rv_top_rated'] ) ) {
+			$order = 'ASC' === strtoupper( (string) $query->get( 'order' ) ) && 'rv_analyst_score' === $orderby ? 'ASC' : 'DESC';
+			$query->set( 'rv_sort_by_score', $order );
+		}
+	}
+
+	public static function score_order_clauses( array $clauses, $query ): array {
+		$direction = $query->get( 'rv_sort_by_score' );
+		if ( ! in_array( $direction, array( 'ASC', 'DESC' ), true ) ) {
+			return $clauses;
+		}
+		global $wpdb;
+		$clauses['join']   .= $wpdb->prepare(
+			" LEFT JOIN {$wpdb->postmeta} rv_score_meta ON (rv_score_meta.post_id = {$wpdb->posts}.ID AND rv_score_meta.meta_key = %s)",
+			self::SCORE_META
+		);
+		$clauses['orderby'] = "CAST(COALESCE(NULLIF(rv_score_meta.meta_value, ''), '0') AS DECIMAL(4,2)) {$direction}, {$wpdb->posts}.post_date DESC";
+		return $clauses;
+	}
+
+	public static function admin_featured_notice(): void {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || 'edit-analyst_post' !== $screen->id || ! current_user_can( 'revayat_feature_analyst_homepage' ) ) {
+			return;
+		}
+		if ( ! empty( $_GET['rv_featured_updated'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>وضعیت نمایش یادداشت در صفحه اصلی به‌روزرسانی شد.</p></div>';
+		}
+		if ( ! self::has_featured_home_posts() ) {
+			echo '<div class="notice notice-info"><p><strong>انتخاب دستی صفحه اصلی:</strong> هنوز یادداشتی برای نمایش در بخش «شبکه تحلیلگران» صفحه اصلی انتخاب نشده است. می‌توانید فهرست را بر اساس <strong>امتیاز</strong> مرتب کنید و موارد دلخواه را با دکمه «انتخاب برای صفحه اصلی» برگزینید.</p></div>';
+		}
+	}
+
+	public static function handle_toggle_featured(): void {
+		$post_id = absint( $_GET['post_id'] ?? 0 );
+		$user_id = get_current_user_id();
+		if ( ! $post_id || 'analyst_post' !== get_post_type( $post_id ) ) {
+			wp_die( 'یادداشت معتبر نیست.', '', array( 'response' => 404 ) );
+		}
+		if ( ! Revayat_Companion_Member_Policy::active( $user_id ) || ! current_user_can( 'revayat_feature_analyst_homepage' ) || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_die( 'اجازه تغییر وضعیت نمایش در صفحه اصلی را ندارید.', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'rv_toggle_analyst_featured_' . $post_id );
+
+		if ( '1' === (string) get_post_meta( $post_id, self::FEATURED_HOME_META, true ) ) {
+			delete_post_meta( $post_id, self::FEATURED_HOME_META );
+		} elseif ( 'publish' === get_post_status( $post_id ) ) {
+			update_post_meta( $post_id, self::FEATURED_HOME_META, '1' );
+		}
+
+		$target = wp_get_referer() ?: admin_url( 'edit.php?post_type=analyst_post' );
+		wp_safe_redirect( add_query_arg( 'rv_featured_updated', '1', $target ) );
+		exit;
 	}
 }

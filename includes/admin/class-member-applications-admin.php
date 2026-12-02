@@ -2,7 +2,20 @@
 /** Review private applications without exposing them through the post editor or REST. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 class Revayat_Companion_Member_Applications_Admin {
-	public static function menu() { if ( ! Revayat_Companion_Admin_Notifications::permitted() ) { return; } add_users_page( 'درخواست‌های اعضا', 'درخواست‌های اعضا', 'revayat_manage_approvals', 'revayat-member-applications', array( __CLASS__, 'render' ) ); }
+	public static function menu() {
+		if ( ! Revayat_Companion_Admin_Notifications::permitted() ) {
+			return;
+		}
+		add_menu_page(
+			'درخواست‌های اعضا',
+			'درخواست‌های اعضا',
+			'revayat_manage_approvals',
+			'revayat-member-applications',
+			array( __CLASS__, 'render' ),
+			'dashicons-id-alt',
+			26
+		);
+	}
 	public static function settings() {
 		register_setting( 'revayat_private_documents', 'revayat_private_storage_path', array( 'sanitize_callback' => array( __CLASS__, 'storage_path' ) ) );
 		register_setting( 'revayat_private_documents', 'revayat_document_retention_days', array( 'sanitize_callback' => static function ( $n ) { return min( 365, absint( $n ) ); } ) );
@@ -31,7 +44,12 @@ class Revayat_Companion_Member_Applications_Admin {
 		$page = max( 1, absint( $_GET['paged'] ?? 1 ) );
 		$filter = sanitize_key( wp_unslash( $_GET['state'] ?? 'pending' ) );
 		$type_filter = sanitize_key( wp_unslash( $_GET['type'] ?? 'all' ) );
-		if ( ! in_array( $type_filter, array( 'all', 'analyst', 'situation' ), true ) ) { $type_filter = 'all'; }
+		$is_service_editor = class_exists( 'Revayat_Companion_Editorial_Access' ) && Revayat_Companion_Editorial_Access::is_service_editor();
+		if ( $is_service_editor ) {
+			$type_filter = 'analyst';
+		} elseif ( ! in_array( $type_filter, array( 'all', 'analyst', 'situation' ), true ) ) {
+			$type_filter = 'all';
+		}
 		if ( ! isset( Revayat_Companion_Member_Applications::labels()[ $filter ] ) && 'all' !== $filter ) { $filter = 'pending'; }
 		$unread = ! empty( $_GET['unread'] );
 		$detail = absint( $_GET['request_id'] ?? 0 ); $has_legacy = false;
@@ -39,7 +57,7 @@ class Revayat_Companion_Member_Applications_Admin {
 		$args = array( 'post_type' => 'rv_application', 'post_status' => 'private', 'posts_per_page' => 15, 'paged' => $page, 'orderby' => 'ID', 'order' => 'pending' === $filter ? 'ASC' : 'DESC', 'meta_query' => array(), 'rv_action_queue' => true, 'rv_action_days' => $period );
 		if ( 'all' !== $filter ) { $args['meta_query'][] = array( 'key' => '_rv_state', 'value' => $filter ); }
 		if ( 'all' !== $type_filter ) { $args['meta_query'][] = array( 'key' => '_rv_type', 'value' => $type_filter ); }
-		if ( class_exists( 'Revayat_Companion_Editorial_Access' ) && Revayat_Companion_Editorial_Access::is_service_editor() ) {
+		if ( $is_service_editor ) {
 			$svc_ids = Revayat_Companion_Editorial_Access::user_service_ids();
 			$args['meta_query'][] = array( 'relation' => 'OR', array( 'key' => '_rv_service_id', 'value' => $svc_ids ?: array( 0 ), 'compare' => 'IN' ), array( 'key' => '_rv_service_id', 'compare' => 'NOT EXISTS' ), array( 'key' => '_rv_service_id', 'value' => '0' ) );
 		}

@@ -127,8 +127,12 @@ class Revayat_Companion_User_Portal {
 		}
 	}
 
-	/** ثبت نقش‌ها و capabilityهای پروژه. */
+	/** ثبت نقش‌ها و capabilityهای پروژه (هم‌راستا با ماتریس ۷ سطحی دسترسی). */
 	public static function register_roles() {
+		if ( class_exists( 'Revayat_Companion_Editorial_Access' ) ) {
+			Revayat_Companion_Editorial_Access::maybe_sync_roles();
+			return;
+		}
 		add_role(
 			'analyst',
 			'تحلیلگر',
@@ -138,30 +142,6 @@ class Revayat_Companion_User_Portal {
 				'revayat_rate_analyst_post'   => true,
 			)
 		);
-		add_role(
-			'vip_subscriber',
-			'مشترک ویژه',
-			array(
-				'read'                       => true,
-				'revayat_read_situation_room' => true,
-				'revayat_rate_analyst_post'  => true,
-			)
-		);
-		add_role( 'voter', 'ارزیاب', array( 'read' => true, 'revayat_rate_analyst_post' => true ) );
-
-		foreach ( array( 'administrator', 'editor' ) as $role_name ) {
-			$role = get_role( $role_name );
-			if ( $role ) {
-				$role->add_cap( 'revayat_submit_analyst_post' );
-				$role->add_cap( 'revayat_rate_analyst_post' );
-				$role->add_cap( 'revayat_manage_pins' );
-				$role->add_cap( 'revayat_read_situation_room' );
-			}
-		}
-		$admin = get_role( 'administrator' );
-		if ( $admin ) {
-			$admin->add_cap( 'revayat_manage_approvals' );
-		}
 	}
 
 	/** آمار واقعی رأی‌های یک یادداشت، بدون تکیه بر شمارنده قابل‌ویرایش. */
@@ -782,10 +762,12 @@ class Revayat_Companion_User_Portal {
 
 	public function render_editorial_note_metabox( $post ) {
 		wp_nonce_field( 'revayat_save_editorial_note', 'revayat_editorial_note_nonce' );
-		$note = (string) get_post_meta( $post->ID, '_revayat_editorial_note', true );
-		$status = (string) get_post_meta( $post->ID, '_revayat_review_status', true ) ?: ( 'publish' === $post->post_status ? 'approved' : 'pending' );
-		$labels = self::get_review_status_labels();
-		?><p><label for="revayat-review-status"><strong><?php esc_html_e( 'وضعیت بررسی', 'revayat-companion' ); ?></strong></label></p><select id="revayat-review-status" name="revayat_review_status" style="width:100%"><?php foreach ( array( 'pending', 'changes_requested', 'rejected', 'approved' ) as $key ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $status, $key ); ?>><?php echo esc_html( $labels[ $key ] ); ?></option><?php endforeach; ?></select><p><label for="revayat-editorial-note-field"><?php esc_html_e( 'این متن در داشبورد تحلیلگر نمایش داده می‌شود.', 'revayat-companion' ); ?></label></p><textarea id="revayat-editorial-note-field" name="revayat_editorial_note" rows="7" style="width:100%"><?php echo esc_textarea( $note ); ?></textarea><?php
+		$note     = (string) get_post_meta( $post->ID, '_revayat_editorial_note', true );
+		$status   = (string) get_post_meta( $post->ID, '_revayat_review_status', true ) ?: ( 'publish' === $post->post_status ? 'approved' : 'pending' );
+		$labels   = self::get_review_status_labels();
+		$featured = '1' === (string) get_post_meta( $post->ID, '_revayat_analyst_featured_home', true );
+		$summary  = self::get_analyst_vote_summary( $post->ID );
+		?><p><label for="revayat-review-status"><strong><?php esc_html_e( 'وضعیت بررسی', 'revayat-companion' ); ?></strong></label></p><select id="revayat-review-status" name="revayat_review_status" style="width:100%"><?php foreach ( array( 'pending', 'changes_requested', 'rejected', 'approved' ) as $key ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $status, $key ); ?>><?php echo esc_html( $labels[ $key ] ); ?></option><?php endforeach; ?></select><?php if ( current_user_can( 'revayat_feature_analyst_homepage' ) ) : ?><p style="margin-top:10px;"><label><input type="checkbox" name="revayat_analyst_featured_home" value="1" <?php checked( $featured ); ?>> <strong><?php esc_html_e( 'نمایش در صفحه اصلی (شبکه تحلیلگران)', 'revayat-companion' ); ?></strong></label></p><p class="description" style="margin-top:2px;"><?php echo esc_html( sprintf( 'امتیاز فعلی: %s (%s رأی)', $summary['average'] > 0 ? number_format( (float) $summary['average'], 1 ) : '—', number_format_i18n( (int) $summary['count'] ) ) ); ?></p><?php endif; ?><p><label for="revayat-editorial-note-field"><?php esc_html_e( 'این متن در داشبورد تحلیلگر نمایش داده می‌شود.', 'revayat-companion' ); ?></label></p><textarea id="revayat-editorial-note-field" name="revayat_editorial_note" rows="7" style="width:100%"><?php echo esc_textarea( $note ); ?></textarea><?php
 	}
 
 	/** ذخیره امن بازخورد دبیر. */
@@ -817,6 +799,13 @@ class Revayat_Companion_User_Portal {
 			delete_post_meta( $post_id, '_revayat_editorial_note' );
 		}
 		update_post_meta( $post_id, '_revayat_review_status', $status );
+		if ( current_user_can( 'revayat_feature_analyst_homepage' ) ) {
+			if ( ! empty( $_POST['revayat_analyst_featured_home'] ) ) {
+				update_post_meta( $post_id, '_revayat_analyst_featured_home', '1' );
+			} else {
+				delete_post_meta( $post_id, '_revayat_analyst_featured_home' );
+			}
+		}
 		$target_post_status = 'approved' === $status ? 'publish' : ( 'pending' === $status ? 'pending' : 'draft' );
 		if ( $target_post_status !== $post->post_status ) {
 			self::$saving_review = true;
