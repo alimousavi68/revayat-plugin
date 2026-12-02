@@ -19,10 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Revayat_Companion_Editorial_Access {
-	const ROLES_VERSION = '1.0.0';
+	const ROLES_VERSION = '1.0.1';
 	const META_SERVICES = '_rv_assigned_services';
 
 	private static $filtering_terms = false;
+	private static $service_ids_cache = array();
 
 	/**
 	 * ثبت هوک‌های کنترل دسترسی تحریریه و سرویس‌ها.
@@ -203,21 +204,33 @@ class Revayat_Companion_Editorial_Access {
 		if ( $user_id <= 0 ) {
 			return array();
 		}
+		if ( isset( self::$service_ids_cache[ $user_id ] ) ) {
+			return self::$service_ids_cache[ $user_id ];
+		}
 
 		$raw = get_user_meta( $user_id, self::META_SERVICES, true );
 		if ( ! is_array( $raw ) ) {
+			self::$service_ids_cache[ $user_id ] = array();
 			return array();
 		}
 
-		$ids = array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
-		return array_values(
-			array_filter(
-				$ids,
-				static function ( $term_id ) {
-					return (bool) term_exists( $term_id, 'category' );
-				}
-			)
-		);
+		$ids  = array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
+		$prev = self::$filtering_terms;
+		self::$filtering_terms = true;
+		try {
+			$verified = array_values(
+				array_filter(
+					$ids,
+					static function ( $term_id ) {
+						return (bool) term_exists( $term_id, 'category' );
+					}
+				)
+			);
+		} finally {
+			self::$filtering_terms = $prev;
+		}
+		self::$service_ids_cache[ $user_id ] = $verified;
+		return $verified;
 	}
 
 	/**
@@ -342,15 +355,22 @@ class Revayat_Companion_Editorial_Access {
 		}
 		$raw      = isset( $_POST['rv_assigned_services'] ) ? (array) wp_unslash( $_POST['rv_assigned_services'] ) : array();
 		$clean    = array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
-		$verified = array_values(
-			array_filter(
-				$clean,
-				static function ( $term_id ) {
-					return (bool) term_exists( $term_id, 'category' );
-				}
-			)
-		);
+		$prev     = self::$filtering_terms;
+		self::$filtering_terms = true;
+		try {
+			$verified = array_values(
+				array_filter(
+					$clean,
+					static function ( $term_id ) {
+						return (bool) term_exists( $term_id, 'category' );
+					}
+				)
+			);
+		} finally {
+			self::$filtering_terms = $prev;
+		}
 		update_user_meta( $user_id, self::META_SERVICES, $verified );
+		unset( self::$service_ids_cache[ (int) $user_id ] );
 	}
 
 	/**
@@ -462,7 +482,13 @@ class Revayat_Companion_Editorial_Access {
 		// کنترل سطح دسته‌بندی (مدیریت صفحه سرویس مربوطه برای دبیر سرویس و جلوگیری از دستکاری سایر سرویس‌ها)
 		if ( in_array( $cap, array( 'edit_term', 'delete_term', 'assign_term' ), true ) ) {
 			$term_id = isset( $args[0] ) ? (int) $args[0] : 0;
-			$term    = $term_id ? get_term( $term_id ) : null;
+			$prev    = self::$filtering_terms;
+			self::$filtering_terms = true;
+			try {
+				$term = $term_id ? get_term( $term_id ) : null;
+			} finally {
+				self::$filtering_terms = $prev;
+			}
 			if ( $term && 'category' === $term->taxonomy ) {
 				if ( 'delete_term' === $cap || self::is_reporter( $user_id ) && 'edit_term' === $cap ) {
 					return array( 'do_not_allow' );
