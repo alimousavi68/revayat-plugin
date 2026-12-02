@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Revayat_Companion_Editorial_Access {
-	const ROLES_VERSION             = '2.0.0';
+	const ROLES_VERSION             = '2.0.1';
 	const META_SERVICES             = '_rv_assigned_services';
 	const META_ANALYST_FIELDS       = '_rv_assigned_analyst_fields';
 	const META_ALL_ANALYST_FIELDS   = '_rv_all_analyst_fields';
@@ -184,7 +184,6 @@ class Revayat_Companion_Editorial_Access {
 			'manage_categories'                => true,
 			'moderate_comments'                => true,
 			'revayat_manage_approvals'         => true,
-			'revayat_feature_analyst_homepage' => true,
 			'revayat_rate_analyst_post'        => true,
 			'edit_analyst_posts'               => true,
 			'edit_others_analyst_posts'        => true,

@@ -227,15 +227,13 @@ if ( ! class_exists( 'Revayat_Companion_Homepage_Provider' ) ) {
 		 */
 		public static function get_analysts_network_data() {
 			$post_args = array(
-				'posts_per_page' => 8,
-				'orderby'        => 'date',
-				'order'          => 'DESC',
+				'posts_per_page'   => 8,
+				'orderby'          => 'date',
+				'order'            => 'DESC',
+				'meta_key'         => class_exists( 'Revayat_Companion_Analyst_Ratings' ) ? Revayat_Companion_Analyst_Ratings::FEATURED_HOME_META : '_revayat_analyst_featured_home',
+				'meta_value'       => '1',
+				'rv_sort_by_score' => 'DESC',
 			);
-			if ( class_exists( 'Revayat_Companion_Analyst_Ratings' ) && Revayat_Companion_Analyst_Ratings::has_featured_home_posts() ) {
-				$post_args['meta_key']         = Revayat_Companion_Analyst_Ratings::FEATURED_HOME_META;
-				$post_args['meta_value']       = '1';
-				$post_args['rv_sort_by_score'] = 'DESC';
-			}
 			$posts = self::get_section_posts(
 				'analysts-network',
 				'analyst_post',
